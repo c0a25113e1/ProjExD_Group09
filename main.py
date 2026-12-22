@@ -1,17 +1,16 @@
-"""かえりみち 共通基本機能。
-
-主人公を画面右側に固定し、背景をスクロールさせる。
-画像は assets 内の同名ファイルで差し替える。
-"""
 from enum import Enum, auto
 import os
+import math
+import random
+import time
+import sys
 
-import pygame
-
+import pygame as pg
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(os.path.dirname(__file__), "assets")  # 画像フォルダの場所
 WIDTH, HEIGHT = 960, 540  # ゲーム画面の横幅と高さ（px）
 PLAYER_BOTTOM = (WIDTH * 4 // 5, HEIGHT)  # 主人公の足元を画面右下に固定する
-SPEED = 240  # 1秒あたりの移動距離（px）
+SPEED = 100  # 1秒あたりの移動距離（px）
 LAST_DAY = 5  # ゲーム終了までの日数
 SCENES = [  # 場面名と画像ファイル名を、通る順番に並べる
     ("学校前", "01.png"),
@@ -91,9 +90,9 @@ def load_image(filename, height):
     Returns:
         サイズを変更したPygameの画像（Surface）。
     """
-    image = pygame.image.load(os.path.join(ASSETS, filename)).convert_alpha()  # 透明部分も保持して読み込む
+    image = pg.image.load(os.path.join(ASSETS, filename)).convert_alpha()  # 透明部分も保持して読み込む
     width = round(image.get_width() * height / image.get_height())  # 元の縦横比を保つ横幅を計算する
-    return pygame.transform.smoothscale(image, (width, height))  # なめらかに拡大・縮小する
+    return pg.transform.smoothscale(image, (width, height))  # なめらかに拡大・縮小する
 
 
 class Game:
@@ -124,7 +123,7 @@ class Game:
         caption = "かえりみち"  # ウィンドウの基本タイトル
         if state == State.WALK:
             caption += f"  |  {self.day}日目  {SCENES[self.scene][0]}"  # プレイ中の日数と場面を表示する
-        pygame.display.set_caption(caption)
+        pg.display.set_caption(caption)
 
     def key_down(self, key):
         """キーを押した瞬間に実行する画面切り替え処理。
@@ -134,9 +133,9 @@ class Game:
         Args:
             key: 押されたキーを表すPygameのキーコード。
         """
-        if self.state == State.TITLE and key == pygame.K_RETURN:
+        if self.state == State.TITLE and key == pg.K_RETURN:
             self.change_state(State.WALK)  # タイトルからプレイ画面へ移動する
-        elif self.state == State.END and key == pygame.K_RETURN:
+        elif self.state == State.END and key == pg.K_RETURN:
             self.day = 1  # 日数をリセットする
             self.scene = 0  # 背景番号をリセットする
             self.distance = 0.0  # 移動距離をリセットする
@@ -183,6 +182,15 @@ class Game:
             return
 
         self.route.draw(screen, self.distance)  # 移動距離に応じて背景を描く
+
+        # 開発用：現在の移動距離を表示
+        # あとで必ず消す！
+        font = pg.font.SysFont(None, 30)
+        current_position = self.distance
+        text = font.render(f"Position: {current_position:.1f}px", True, (255, 0, 0))
+        screen.blit(text, (10, 10))
+
+        screen.blit(self.player, self.player.get_rect(midbottom=PLAYER_BOTTOM))
         screen.blit(self.player, self.player.get_rect(midbottom=PLAYER_BOTTOM))  # 主人公の足元を固定位置に合わせる
 
 
@@ -192,26 +200,26 @@ def main():
     入力の確認、ゲーム状態の更新、画面描画を繰り返す。
     ウィンドウを閉じるかESCキーを押すと終了する。
     """
-    pygame.init()  # Pygameの機能を初期化する
-    try:
-        screen = pygame.display.set_mode((WIDTH, HEIGHT))  # ゲームウィンドウを作成する
-        clock = pygame.time.Clock()  # FPSと経過時間を管理する
-        game = Game()  # ゲーム本体を作成する
-        while True:  # ゲーム終了まで繰り返すメインループ
-            seconds = min(clock.tick(60) / 1000, 0.05)  # 最大60FPS。経過時間を秒に変換し、0.05秒を上限とする
-            for event in pygame.event.get():  # 入力イベントを順番に確認する
-                if event.type == pygame.QUIT:  # ウィンドウを閉じる操作
+    
+    screen = pg.display.set_mode((WIDTH, HEIGHT))  # ゲームウィンドウを作成する
+    clock = pg.time.Clock()  # FPSと経過時間を管理する
+    game = Game()  # ゲーム本体を作成する
+    while True:  # ゲーム終了まで繰り返すメインループ
+        seconds = min(clock.tick(60) / 1000, 0.05)  # 最大60FPS。経過時間を秒に変換し、0.05秒を上限とする
+        for event in pg.event.get():  # 入力イベントを順番に確認する
+            if event.type == pg.QUIT:  # ウィンドウを閉じる操作
+                return
+            if event.type == pg.KEYDOWN:  # キーが押された瞬間
+                if event.key == pg.K_ESCAPE:  # ESCキーでゲームを終了する
                     return
-                if event.type == pygame.KEYDOWN:  # キーが押された瞬間
-                    if event.key == pygame.K_ESCAPE:  # ESCキーでゲームを終了する
-                        return
-                    game.key_down(event.key)  # その他のキー入力をGameクラスに渡す
-            game.update(seconds, pygame.key.get_pressed()[pygame.K_LEFT])  # 左キーの押下状態で移動を更新する
-            game.draw(screen)  # 現在の状態を描画する
-            pygame.display.flip()  # 描画した内容を画面に反映する
-    finally:
-        pygame.quit()  # ゲーム終了時やエラー時にもPygameを終了する
+                game.key_down(event.key)  # その他のキー入力をGameクラスに渡す
+        game.update(seconds, pg.key.get_pressed()[pg.K_LEFT])  # 左キーの押下状態で移動を更新する
+        game.draw(screen)  # 現在の状態を描画する
+        pg.display.flip()  # 描画した内容を画面に反映する
 
 
 if __name__ == "__main__":  # このファイルが直接実行された場合だけ
+    pg.init()
     main()  # ゲームを開始する
+    pg.quit()
+    sys.exit()
